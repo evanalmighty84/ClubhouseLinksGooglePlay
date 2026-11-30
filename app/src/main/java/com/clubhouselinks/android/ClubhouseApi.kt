@@ -79,6 +79,21 @@ object ClubhouseApi {
         request("PATCH", "hoaBoardMembers/$boardId/resident-roster/$residentId", changes, token)
     suspend fun submitCompletedProject(payload: JSONObject): JSONObject =
         post("residents/completed-projects", payload)
+    suspend fun sendEventCode(phone: String) =
+        post("residents/send-verification", JSONObject().put("phone",phone))
+    suspend fun verifyEventCode(residentId: Int, phone: String, code: String): String {
+        val response=post("residents/check-verification",JSONObject().put("phone",phone)
+            .put("code",code).put("event_resident_id",residentId))
+        return response.optString("event_access_token").takeIf{it.isNotBlank() && it!="null"}
+            ?: throw IllegalStateException("Phone does not match this approved resident account.")
+    }
+    suspend fun createCommunityEvent(residentId: Int, payload: JSONObject, token: String) =
+        request("POST","residents/$residentId/community-events",payload,token)
+    suspend fun getEventRsvp(residentId: Int,eventId: Int,token: String) =
+        request("GET","residents/$residentId/community-events/$eventId/rsvp",null,token)
+    suspend fun setEventRsvp(residentId: Int,eventId: Int,guests: Int,going: Boolean,token: String) =
+        request("POST","residents/$residentId/community-events/$eventId/rsvp",
+            JSONObject().put("status",if(going)"going" else "cancelled").put("guest_count",guests),token)
     suspend fun residentEvents(residentId: Int, boardMember: Boolean = false): JSONObject =
         get(if (boardMember) "hoaBoardMembers/$residentId/events" else "residents/events/$residentId")
     suspend fun residentProfile(residentId: Int) = get("residents/profile/$residentId")
