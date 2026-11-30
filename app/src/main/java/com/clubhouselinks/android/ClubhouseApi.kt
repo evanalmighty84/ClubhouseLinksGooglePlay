@@ -79,6 +79,9 @@ object ClubhouseApi {
         request("PATCH", "hoaBoardMembers/$boardId/resident-roster/$residentId", changes, token)
     suspend fun submitCompletedProject(payload: JSONObject): JSONObject =
         post("residents/completed-projects", payload)
+    suspend fun verifySupportAdmin(vendorId:Int,device:String,residentId:Int,key:String) =
+        post("vendors/$vendorId/support-admin/session",JSONObject().put("device_token",device)
+            .put("resident_id",residentId).put("admin_key",key))
     suspend fun sendEventCode(phone: String) =
         post("residents/send-verification", JSONObject().put("phone",phone))
     suspend fun verifyEventCode(residentId: Int, phone: String, code: String): String {
