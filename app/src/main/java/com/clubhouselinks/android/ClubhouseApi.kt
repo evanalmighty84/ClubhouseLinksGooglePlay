@@ -18,9 +18,10 @@ object ClubhouseApi {
     suspend fun sendVerification(phone: String) = post("residents/send-verification", JSONObject().put("phone", phone))
     suspend fun checkVerification(phone: String, code: String) =
         post("residents/check-verification", JSONObject().put("phone", phone).put("code", code))
-    suspend fun signUp(first: String, last: String, phone: String, address: String, invite: String): JSONObject =
+    suspend fun signUp(first: String, last: String, phone: String, address: String, invite: String, reviewSignupToken: String = ""): JSONObject =
         post("residents/signup", JSONObject().put("first_name", first).put("last_name", last)
-            .put("phone", phone).put("address", address).put("invite_code", invite))
+            .put("phone", phone).put("address", address).put("invite_code", invite)
+            .apply { if (reviewSignupToken.isNotBlank()) put("review_signup_token", reviewSignupToken) })
 
     // Use only after successful SMS verification in the client. Server-side
     // verification-bound sessions are still required before production.
