@@ -123,13 +123,13 @@ fun ResidentParityEvents(session:AccountSession,readOnly:Boolean=false){
                 val p=ClubhouseApi.residentProfile(session.residentId)
                 profile=p.optJSONObject("resident") ?: p
                 val board=profile?.optBoolean("board_of_directors",false)==true
-                val result=ClubhouseApi.residentEvents(session.residentId,board && boardView)
+                val result=ClubhouseApi.residentEvents(session.residentId,board && boardView,if(readOnly)"" else eventToken)
                 events=(result.optJSONArray("events") ?: JSONArray()).eObjects()
             }catch(e:Exception){error=e.message ?: "Unable to load events"}
             finally{busy=false}
         }
     }
-    LaunchedEffect(session.residentId,boardView,readOnly){reload()}
+    LaunchedEffect(session.residentId,boardView,readOnly,eventToken){reload()}
     val neighborhood=profile?.eText("neighborhood_name").orEmpty()
         .ifBlank{session.neighborhoodName}.ifBlank{"Your Neighborhood"}
     val today=LocalDate.now()
@@ -173,7 +173,7 @@ fun ResidentParityEvents(session:AccountSession,readOnly:Boolean=false){
                     color=eventCyan,style=MaterialTheme.typography.labelMedium)
                 if(!readOnly && profile!=null && session.isResident){
                     OutlinedButton(onClick={showVerification=true},modifier=Modifier.fillMaxWidth()){
-                        Text(if(eventToken.isBlank())"Verify phone to create events or RSVP" else "Refresh event verification")
+                        Text(if(eventToken.isBlank())"Verify phone to see resident events, create or RSVP" else "Refresh event verification")
                     }
                     if(eventToken.isNotBlank()) Text("Event access verified",color=eventCyan)
                     if(!showBoardView) Button(onClick={showCreate=true},enabled=canCreate,
@@ -332,6 +332,7 @@ private fun HoaEventPublishForm(
     var minimum by remember{mutableStateOf("")}
     var maximum by remember{mutableStateOf("")}
     var allowGuests by remember{mutableStateOf(true)}
+    var deadlineDate by remember{mutableStateOf("")}
     var title by remember{mutableStateOf("")}
     var description by remember{mutableStateOf("")}
     var address by remember{mutableStateOf("")}
@@ -376,6 +377,7 @@ private fun HoaEventPublishForm(
             modifier=Modifier.fillMaxWidth())
         OutlinedTextField(endTime,{endTime=it},label={Text("End 24-hour HH:MM")},
             modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(deadlineDate,{deadlineDate=it},label={Text("RSVP deadline date (optional YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth())
         Text("Event photo (optional)",style=MaterialTheme.typography.titleMedium,
             color=Color.White,fontWeight=FontWeight.Bold)
         selectedPhoto?.let { uri ->
@@ -420,6 +422,11 @@ private fun HoaEventPublishForm(
                             .put("rsvp_enabled",true).put("allow_guests",allowGuests)
                         if(minimum.isNotBlank())body.put("minimum_attendees",minimum.trim())
                         if(maximum.isNotBlank())body.put("maximum_attendees",maximum.trim())
+                        if(deadlineDate.isNotBlank()) {
+                            val deadline=LocalDate.parse(deadlineDate.trim()).plusDays(1).atStartOfDay(zone).minusSeconds(1)
+                            require(!deadline.isAfter(starts)){"RSVP deadline must be before the event starts."}
+                            body.put("rsvp_deadline",deadline.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+                        }
                         ClubhouseApi.createCommunityEvent(residentId,body,token)
                         onPublished()
                     }catch(e:Exception){error=e.message ?: "Unable to publish event"}
