@@ -64,10 +64,11 @@ fun ServicesScreen(session: AccountSession, navigate: (String)->Unit, readOnly: 
             vendors.forEach { vendor->
                 val label=vendor.displayName()
                 val category=vendor.optString("category",vendor.optString("description"))
+                val categoryLabel=if(category.equals("food_truck",ignoreCase=true)) "Food Trucks" else category
                 if (readOnly) {
-                    InfoCard(label,category,"View provider") { selectedVendor=vendor;selectedService=category }
+                    InfoCard(label,categoryLabel,"View provider") { selectedVendor=vendor;selectedService=categoryLabel }
                 } else {
-                    InfoCard(label,category,"Request service") { selectedVendor=vendor;selectedService=category;message="";submitError="" }
+                    InfoCard(label,categoryLabel,"Request service") { selectedVendor=vendor;selectedService=category;message="";submitError="" }
                 }
             }
         }
@@ -80,7 +81,7 @@ fun ServicesScreen(session: AccountSession, navigate: (String)->Unit, readOnly: 
                 OutlinedButton(onClick={selectedVendor=null}) { Text("Close") }
             } else {
             OutlinedTextField(selectedService,{selectedService=it},Modifier.fillMaxWidth(),label={Text("Service")})
-            OutlinedTextField(message,{message=it},Modifier.fillMaxWidth(),label={Text("Describe the work")},minLines=3)
+            OutlinedTextField(message,{message=it},Modifier.fillMaxWidth(),label={Text(if(selectedService.equals("Food Trucks",ignoreCase=true)) "Describe your event" else "Describe the work")},minLines=3)
             if(submitError.isNotBlank()) Text(submitError,color=MaterialTheme.colorScheme.error)
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 OutlinedButton(onClick={selectedVendor=null}){Text("Cancel")}
@@ -89,7 +90,7 @@ fun ServicesScreen(session: AccountSession, navigate: (String)->Unit, readOnly: 
                         submitting=true;submitError=""
                         try {
                             val result=ClubhouseApi.sendResidentRequest(session.residentId,
-                                JSONObject().put("vendor_id",vendor.optInt("id")).put("service",selectedService)
+                                JSONObject().put("vendor_id",vendor.optInt("id")).put("service",if(selectedService.equals("Food Trucks",ignoreCase=true) || selectedService.equals("Food Truck",ignoreCase=true)) "food_truck" else selectedService)
                                     .put("sub_service",JSONObject.NULL).put("message",message.trim()))
                             if(result.optBoolean("success",false)){
                                 selectedVendor=null;message="";submitError="Request submitted. Check with the vendor for next steps."
