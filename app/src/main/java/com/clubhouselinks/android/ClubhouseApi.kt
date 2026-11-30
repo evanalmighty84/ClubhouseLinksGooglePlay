@@ -94,8 +94,8 @@ object ClubhouseApi {
     suspend fun setEventRsvp(residentId: Int,eventId: Int,guests: Int,going: Boolean,token: String) =
         request("POST","residents/$residentId/community-events/$eventId/rsvp",
             JSONObject().put("status",if(going)"going" else "cancelled").put("guest_count",guests),token)
-    suspend fun residentEvents(residentId: Int, boardMember: Boolean = false): JSONObject =
-        get(if (boardMember) "hoaBoardMembers/$residentId/events" else "residents/events/$residentId")
+    suspend fun residentEvents(residentId: Int, boardMember: Boolean = false, token: String = ""): JSONObject =
+        request("GET",if (boardMember) "hoaBoardMembers/$residentId/events" else "residents/events/$residentId",null,token.takeIf{it.isNotBlank()})
     suspend fun residentProfile(residentId: Int) = get("residents/profile/$residentId")
     suspend fun residentHomeMode(residentId: Int) = get("residents/profile/$residentId/home-mode")
     suspend fun vendorProfile(vendorId: Int) = get("vendors/$vendorId/profile")
