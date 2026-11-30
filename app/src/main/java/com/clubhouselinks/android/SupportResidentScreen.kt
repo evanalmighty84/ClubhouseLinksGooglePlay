@@ -57,6 +57,7 @@ fun SupportResidentScreen(
     var busy by remember { mutableStateOf(false) }
     var switchingId by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
+    var adminKey by remember { mutableStateOf("") }
 
     fun checkAuthorization() {
         scope.launch {
@@ -117,6 +118,12 @@ fun SupportResidentScreen(
                     Text("Check authorization again")
                 }
             } else {
+                if(vendor.vendorId==35) {
+                    OutlinedTextField(adminKey,{adminKey=it},label={Text("Administrator key (optional)")},
+                        visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    Text("Enter your administrator key for event and roster access, or leave blank for read-only support.")
+                }
                 OutlinedTextField(
                     value=query, onValueChange={query=it},
                     label={Text("Name, phone, address or ID")},
@@ -164,9 +171,15 @@ fun SupportResidentScreen(
                                 if(residentId<=0)throw IllegalStateException("Invalid resident profile.")
                                 val residentName=listOf(resident.optString("first_name"),resident.optString("last_name"))
                                     .filter(String::isNotBlank).joinToString(" ")
+                                val admin=if(vendor.vendorId==35 && adminKey.isNotBlank())
+                                    ClubhouseApi.verifySupportAdmin(vendor.vendorId,token,residentId,adminKey)
+                                    else JSONObject()
+                                adminKey=""
                                 onResidentSelected(AccountSession(
                                     accountType="resident", residentId=residentId,
                                     displayName=residentName,
+                                    supportEventToken=admin.optString("event_access_token").takeUnless{it=="null"}.orEmpty(),
+                                    boardAccessToken=admin.optString("board_access_token").takeUnless{it=="null"}.orEmpty(),
                                     neighborhoodName=resident.optString("neighborhood_name", "")
                                         .takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
                                 ))
