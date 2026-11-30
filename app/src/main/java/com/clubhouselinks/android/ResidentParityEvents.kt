@@ -105,13 +105,16 @@ fun ResidentParityEvents(session:AccountSession,readOnly:Boolean=false){
     var busy by remember(session.residentId){mutableStateOf(true)}
     var error by remember(session.residentId){mutableStateOf("")}
     var boardView by remember(session.residentId){mutableStateOf(true)}
-    var showCreate by remember{mutableStateOf(false)}
+    var showCreate by remember(session.residentId,readOnly){mutableStateOf(false)}
+    var eventToken by remember(session.residentId,readOnly){mutableStateOf("")}
+    var showVerification by remember(session.residentId,readOnly){mutableStateOf(false)}
     var showRoster by remember(session.residentId){mutableStateOf(false)}
     var month by remember{mutableStateOf(YearMonth.now())}
     var selectedDay by remember{mutableStateOf<LocalDate?>(null)}
     val isBoard=profile?.optBoolean("board_of_directors",false)==true
     val showBoardView=isBoard && boardView
     val canManage=showBoardView && !readOnly
+    val canCreate=session.isResident && profile!=null && !readOnly && eventToken.isNotBlank()
     fun reload(){
         if(!session.isResident)return
         scope.launch{
@@ -142,9 +145,14 @@ fun ResidentParityEvents(session:AccountSession,readOnly:Boolean=false){
         )
         return
     }
-    if(showCreate && canManage){
+    if(showVerification && !readOnly){
+        EventVerificationDialog(session.residentId,onClose={showVerification=false},onVerified={eventToken=it;showVerification=false})
+    }
+    if(showCreate && canCreate){
         HoaEventPublishForm(
             residentId=session.residentId,
+            token=eventToken,
+            official=showBoardView,
             onClose={showCreate=false},
             onPublished={showCreate=false;reload()}
         )
@@ -161,8 +169,18 @@ fun ResidentParityEvents(session:AccountSession,readOnly:Boolean=false){
                 Text(if(showBoardView)"HOA Events" else "Community Events",
                     style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
                 Text(neighborhood,color=eventCyan,style=MaterialTheme.typography.titleLarge)
-                if(readOnly) Text("Resident support preview · event publishing disabled",
+                if(readOnly) Text("Resident support preview · event publishing and RSVPs disabled",
                     color=eventCyan,style=MaterialTheme.typography.labelMedium)
+                if(!readOnly && profile!=null && session.isResident){
+                    OutlinedButton(onClick={showVerification=true},modifier=Modifier.fillMaxWidth()){
+                        Text(if(eventToken.isBlank())"Verify phone to create events or RSVP" else "Refresh event verification")
+                    }
+                    if(eventToken.isNotBlank()) Text("Event access verified",color=eventCyan)
+                    if(!showBoardView) Button(onClick={showCreate=true},enabled=canCreate,
+                        modifier=Modifier.fillMaxWidth()){
+                        Text("Create a Neighborhood Event")
+                    }
+                }
                 if(isBoard){
                     Button(onClick={boardView=!boardView},modifier=Modifier.fillMaxWidth()){
                         Text(if(boardView)"View as Resident" else "Return to HOA Board View")
@@ -182,7 +200,7 @@ fun ResidentParityEvents(session:AccountSession,readOnly:Boolean=false){
                         Spacer(Modifier.width(10.dp))
                         Text("Manage Community Residents",fontWeight=FontWeight.Bold)
                     }
-                    Button(onClick={showCreate=true},enabled=canManage,
+                    Button(onClick={showCreate=true},enabled=canCreate,
                         modifier=Modifier.fillMaxWidth().height(58.dp),
                         colors=ButtonDefaults.buttonColors(containerColor=eventCyan,contentColor=Color.Black)){
                         Icon(Icons.Default.Event,contentDescription=null)
@@ -269,6 +287,8 @@ fun ResidentParityEvents(session:AccountSession,readOnly:Boolean=false){
                     color=eventCyan,fontWeight=FontWeight.Bold)}
                 Text(event.eText("address"),color=Color.White.copy(alpha=0.8f))
                 Text(event.eText("description"),color=Color.White.copy(alpha=0.9f))
+                if(event.has("attendee_count")) EventAttendance(event,session.residentId,
+                    if(readOnly)"" else eventToken,readOnly,onChanged={reload()})
             }
         }
         if(selectedDay==null && past.isNotEmpty()){
@@ -307,8 +327,11 @@ private fun EventPanel(content:@Composable ColumnScope.()->Unit){
 
 @Composable
 private fun HoaEventPublishForm(
-    residentId:Int,onClose:()->Unit,onPublished:()->Unit
+    residentId:Int,token:String,official:Boolean,onClose:()->Unit,onPublished:()->Unit
 ){
+    var minimum by remember{mutableStateOf("")}
+    var maximum by remember{mutableStateOf("")}
+    var allowGuests by remember{mutableStateOf(true)}
     var title by remember{mutableStateOf("")}
     var description by remember{mutableStateOf("")}
     var address by remember{mutableStateOf("")}
@@ -335,7 +358,13 @@ private fun HoaEventPublishForm(
                 style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
             TextButton(onClick=onClose){Text("Cancel")}
         }
-        Text("HOA board only · Publishes to your neighborhood calendar",color=eventCyan)
+        Text(if(official)"Official HOA event · Publishes to your neighborhood calendar" else "Resident-organized event · Publishes to your neighborhood calendar",color=eventCyan)
+        OutlinedTextField(minimum,{minimum=it},label={Text("Minimum attendees (optional)")},modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(maximum,{maximum=it},label={Text("Maximum attendees (optional)")},modifier=Modifier.fillMaxWidth())
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Checkbox(checked=allowGuests,onCheckedChange={allowGuests=it})
+            Text("Allow additional family members / guests")
+        }
         OutlinedTextField(title,{title=it},label={Text("Event title")},modifier=Modifier.fillMaxWidth())
         OutlinedTextField(description,{description=it},label={Text("Description")},minLines=3,
             modifier=Modifier.fillMaxWidth())
@@ -387,7 +416,11 @@ private fun HoaEventPublishForm(
                             .put("ends_at",ends.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
                             .put("publish",true)
                         selectedPhoto?.let { body.put("image_base64",eventPhotoBase64(context,it)) }
-                        ClubhouseApi.createBoardEvent(residentId,body)
+                        body.put("organizer_type",if(official)"board" else "resident")
+                            .put("rsvp_enabled",true).put("allow_guests",allowGuests)
+                        if(minimum.isNotBlank())body.put("minimum_attendees",minimum.trim())
+                        if(maximum.isNotBlank())body.put("maximum_attendees",maximum.trim())
+                        ClubhouseApi.createCommunityEvent(residentId,body,token)
                         onPublished()
                     }catch(e:Exception){error=e.message ?: "Unable to publish event"}
                     finally{saving=false}
@@ -398,4 +431,86 @@ private fun HoaEventPublishForm(
         // even on small Android emulators and with the app's bottom tab bar.
         Spacer(Modifier.height(120.dp))
     }
+}
+
+@Composable
+private fun EventVerificationDialog(residentId:Int,onClose:()->Unit,onVerified:(String)->Unit){
+    var phone by remember{mutableStateOf("")}
+    var code by remember{mutableStateOf("")}
+    var sent by remember{mutableStateOf(false)}
+    var busy by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf("")}
+    val scope=rememberCoroutineScope()
+    AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("Verify resident access")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Use the phone number registered to your resident account. This protects event creation and sign-ups.")
+            OutlinedTextField(phone,{phone=it;sent=false;code=""},enabled=!busy,label={Text("Resident phone")})
+            if(sent)OutlinedTextField(code,{code=it},enabled=!busy,label={Text("SMS verification code")})
+            if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
+        }},
+        confirmButton={TextButton(enabled=!busy && phone.isNotBlank() && (!sent || code.isNotBlank()),onClick={
+            scope.launch{busy=true;error=""
+                try{
+                    if(!sent){ClubhouseApi.sendEventCode(phone);sent=true}
+                    else onVerified(ClubhouseApi.verifyEventCode(residentId,phone,code))
+                }catch(e:Exception){error=e.message ?: "Verification failed"}
+                finally{busy=false}
+            }
+        }){Text(if(sent)"Verify" else "Send code")}},
+        dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Cancel")}})
+}
+
+@Composable
+private fun EventAttendance(event:JSONObject,residentId:Int,token:String,readOnly:Boolean,onChanged:()->Unit){
+    val eventId=event.optInt("id")
+    val scope=rememberCoroutineScope()
+    var guests by remember(eventId,token){mutableStateOf(0)}
+    var going by remember(eventId,token){mutableStateOf(false)}
+    var loaded by remember(eventId,token){mutableStateOf(false)}
+    var busy by remember(eventId,token){mutableStateOf(false)}
+    var error by remember(eventId,token){mutableStateOf("")}
+    var count by remember(eventId,event.optInt("attendee_count")){mutableStateOf(event.optInt("attendee_count"))}
+    val min=event.optInt("minimum_attendees",0)
+    val max=event.optInt("maximum_attendees",0)
+    val closed=event.eventInstant()?.isBefore(ZonedDateTime.now())==true ||
+        eventTime(event.eText("rsvp_deadline"))?.isBefore(ZonedDateTime.now())==true
+    Text(if(event.eText("organizer_type")=="resident")"Resident-organized event" else "Official community event",color=eventCyan)
+    Text("$count people attending",fontWeight=FontWeight.Bold,color=eventCyan)
+    if(min>0)Text(if(count>=min)"Minimum attendance reached" else "${min-count} more needed to reach $min",color=Color.White)
+    if(max>0)Text("Capacity: $max",color=Color.LightGray)
+    LaunchedEffect(eventId,token){
+        loaded=false;error=""
+        if(token.isNotBlank() && !readOnly && event.optBoolean("rsvp_enabled",false) && event.eText("status")=="published"){
+            try{
+                val r=ClubhouseApi.getEventRsvp(residentId,eventId,token).optJSONObject("rsvp")
+                going=r?.optString("status")=="going"
+                guests=r?.optInt("guest_count",0) ?: 0
+                loaded=true
+            }catch(e:Exception){error=e.message ?: "Unable to load RSVP"}
+        }
+    }
+    if(!readOnly && event.optBoolean("rsvp_enabled",false) && event.eText("status")=="published"){
+        if(token.isBlank()) Text("Verify your phone above to RSVP.",color=Color.LightGray)
+        else if(loaded){
+            if(!closed && event.optBoolean("allow_guests",true)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("Additional guests: $guests",modifier=Modifier.weight(1f))
+                    TextButton(onClick={guests=(guests-1).coerceAtLeast(0)},enabled=!busy && guests>0){Text("−")}
+                    TextButton(onClick={guests=(guests+1).coerceAtMost(20)},enabled=!busy && guests<20){Text("+")}
+                }
+            }
+            fun save(join:Boolean){scope.launch{busy=true;error=""
+                try{
+                    val r=ClubhouseApi.setEventRsvp(residentId,eventId,guests,join,token)
+                    going=join;count=r.optInt("attendee_count");onChanged()
+                }catch(e:Exception){error=e.message ?: "Unable to save RSVP"}
+                finally{busy=false}
+            }}
+            if(!closed)Button(onClick={save(true)},enabled=!busy,modifier=Modifier.fillMaxWidth()){
+                Text(if(going)"Update my RSVP" else "Count Me In!")
+            }
+            if(going)OutlinedButton(onClick={save(false)},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Cancel my RSVP")}
+        }
+    }
+    if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
 }
