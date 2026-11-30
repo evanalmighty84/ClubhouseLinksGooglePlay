@@ -235,13 +235,23 @@ fun ResidentSignupWizard(
                     3 -> phone.length == 10
                     4 -> code.length == 6
                     5 -> true // iOS / backend allow address to be optional.
-                    else -> invite.isNotBlank()
+                    else -> invite.isNotBlank() || reviewSignupToken.isNotBlank()
                 }
                 Button(
                     enabled = canContinue && !busy,
                     onClick = {
                         when (step) {
-                            0, 1, 2, 5 -> { step++; message = "" }
+                            0, 1, 2 -> { step++; message = "" }
+                            5 -> if (reviewSignupToken.isNotBlank()) action {
+                                if (verifiedPhone != phone) throw IllegalStateException("Verify your phone before creating an account.")
+                                val result = ClubhouseApi.signUp(first.trim(), last.trim(), phone, address.trim(), "", reviewSignupToken)
+                                val resident = result.optJSONObject("resident")
+                                val id = resident?.optInt("id") ?: result.optInt("resident_id")
+                                if (id <= 0) throw IllegalStateException("Signup did not return a resident ID.")
+                                onResidentCreated(AccountSession(accountType = "resident", residentId = id,
+                                    displayName = "${first.trim()} ${last.trim()}",
+                                    neighborhoodName = resident?.optString("neighborhood_name", "")?.takeUnless { it == "null" }.orEmpty()))
+                            } else { step++; message = "" }
                             3 -> action {
                                 if (verifiedPhone == phone) step = 5
                                 else {
