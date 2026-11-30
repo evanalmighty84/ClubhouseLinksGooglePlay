@@ -85,6 +85,7 @@ fun ResidentSignupWizard(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var verifiedPhone by remember { mutableStateOf("") }
+    var reviewSignupToken by remember { mutableStateOf("") }
     var boardAccessToken by remember { mutableStateOf("") }
 
     fun action(block: suspend () -> Unit) {
@@ -203,7 +204,7 @@ fun ResidentSignupWizard(
                             when (step) {
                                 1 -> first = new
                                 2 -> last = new
-                                3 -> { phone = new.filter(Char::isDigit).take(10); verifiedPhone = "" }
+                                3 -> { phone = new.filter(Char::isDigit).take(10); verifiedPhone = ""; reviewSignupToken = "" }
                                 4 -> code = new.filter(Char::isDigit).take(6)
                                 5 -> address = new
                                 6 -> invite = new.uppercase()
@@ -256,7 +257,8 @@ fun ResidentSignupWizard(
                                     throw IllegalStateException("Verification code was not accepted.")
                                 verifiedPhone = phone
                                 boardAccessToken = result.optString("board_access_token", "")
-                                val existing = ClubhouseApi.residentLookupAfterVerification(phone)
+                                reviewSignupToken = result.optString("review_signup_token", "")
+                                val existing = if (reviewSignupToken.isNotBlank()) null else ClubhouseApi.residentLookupAfterVerification(phone)
                                 val resident = existing?.optJSONObject("resident")
                                 if ((resident?.optInt("id", 0) ?: 0) > 0) {
                                     onResidentCreated(AccountSession(
@@ -279,7 +281,7 @@ fun ResidentSignupWizard(
                                 if (verifiedPhone != phone)
                                     throw IllegalStateException("Verify your phone before creating an account.")
                                 val result = ClubhouseApi.signUp(
-                                    first.trim(), last.trim(), phone, address.trim(), invite.trim())
+                                    first.trim(), last.trim(), phone, address.trim(), invite.trim(), reviewSignupToken)
                                 val resident = result.optJSONObject("resident")
                                 val id = resident?.optInt("id") ?: result.optInt("resident_id")
                                 if (id <= 0) throw IllegalStateException("Signup did not return a resident ID.")
