@@ -8,7 +8,8 @@ data class AccountSession(
     val vendorId: Int = 0,
     val displayName: String = "",
     val neighborhoodName: String = "",
-    val boardAccessToken: String = ""
+    val boardAccessToken: String = "",
+    val supportEventToken: String = ""
 ) {
     val isResident get() = accountType == "resident" && residentId > 0
     val isVendor get() = accountType == "vendor" && vendorId > 0
