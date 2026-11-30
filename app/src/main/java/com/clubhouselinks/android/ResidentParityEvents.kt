@@ -106,7 +106,7 @@ fun ResidentParityEvents(session:AccountSession,readOnly:Boolean=false){
     var error by remember(session.residentId){mutableStateOf("")}
     var boardView by remember(session.residentId){mutableStateOf(true)}
     var showCreate by remember(session.residentId,readOnly){mutableStateOf(false)}
-    var eventToken by remember(session.residentId,readOnly){mutableStateOf("")}
+    var eventToken by remember(session.residentId,readOnly,session.supportEventToken){mutableStateOf(if(readOnly)"" else session.supportEventToken)}
     var showVerification by remember(session.residentId,readOnly){mutableStateOf(false)}
     var showRoster by remember(session.residentId){mutableStateOf(false)}
     var month by remember{mutableStateOf(YearMonth.now())}
@@ -172,10 +172,10 @@ fun ResidentParityEvents(session:AccountSession,readOnly:Boolean=false){
                 if(readOnly) Text("Resident support preview · event publishing and RSVPs disabled",
                     color=eventCyan,style=MaterialTheme.typography.labelMedium)
                 if(!readOnly && profile!=null && session.isResident){
-                    OutlinedButton(onClick={showVerification=true},modifier=Modifier.fillMaxWidth()){
+                    if(session.supportEventToken.isBlank()) OutlinedButton(onClick={showVerification=true},modifier=Modifier.fillMaxWidth()){
                         Text(if(eventToken.isBlank())"Verify phone to see resident events, create or RSVP" else "Refresh event verification")
                     }
-                    if(eventToken.isNotBlank()) Text("Event access verified",color=eventCyan)
+                    if(eventToken.isNotBlank()) Text(if(session.supportEventToken.isNotBlank())"Administrator event access · notifications suppressed" else "Event access verified",color=eventCyan)
                     if(!showBoardView) Button(onClick={showCreate=true},enabled=canCreate,
                         modifier=Modifier.fillMaxWidth()){
                         Text("Create a Neighborhood Event")
