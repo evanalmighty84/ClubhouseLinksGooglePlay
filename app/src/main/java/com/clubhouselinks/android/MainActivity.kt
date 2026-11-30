@@ -93,6 +93,7 @@ private fun ClubhouseNavigation(
     onLogin: (AccountSession) -> Unit,
     onSignOut: () -> Unit
 ) {
+    val adminSupport = supportModeActive && vendorSession.vendorId==35 && session.supportEventToken.isNotBlank()
     val tabs = if (session.isVendor) listOf("Home","Events","Jobs Submitted","Service Requests")
     else listOf("Home","Events","Submit Job","Request Service")
     Scaffold(
@@ -154,7 +155,7 @@ private fun ClubhouseNavigation(
                         Row(Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("🛠  SUPPORT MODE", color = ClubhouseOrange,
+                            Text(if(adminSupport)"ADMINISTRATOR SUPPORT" else "🛠  SUPPORT MODE", color = ClubhouseOrange,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.titleMedium)
                             Icon(Icons.Default.Circle, contentDescription = "Support active",
@@ -192,13 +193,13 @@ private fun ClubhouseNavigation(
                 "HOA Residents" -> if (session.isResident && session.residentId > 0) {
                     BoardResidentRoster(
                         boardId = session.residentId,
-                        boardToken = if (supportModeActive) "" else session.boardAccessToken,
+                        boardToken = if (supportModeActive && !adminSupport) "" else session.boardAccessToken,
                         onClose = { onPage("Account") }
                     )
                 } else NativeHome(session, onPage)
                 "Account" -> if (session.isResident) {
                     ResidentAccountSettings(
-                        session = session, readOnly = supportModeActive,
+                        session = session, readOnly = supportModeActive && !adminSupport,
                         onClose = { onPage("Home") },
                         onManageResidents = { onPage("HOA Residents") }
                     )
@@ -211,7 +212,7 @@ private fun ClubhouseNavigation(
                         } else null
                     )
                 } else NativeHome(session, onPage)
-                "Events" -> EventsScreen(session, onPage, readOnly=supportModeActive)
+                "Events" -> EventsScreen(session, onPage, readOnly=supportModeActive && !adminSupport)
                 "Submit Job" -> SubmitJobScreen(session, onPage, readOnly=supportModeActive)
                 "Jobs Submitted" -> JobsSubmittedScreen(session, onPage)
                 "Request Service" -> RequestsScreen(session, onPage, readOnly = supportModeActive)
