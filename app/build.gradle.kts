@@ -15,8 +15,8 @@ android {
     applicationId = "com.clubhouselinks.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 2
-    versionName = "0.2.0"
+    versionCode = 3
+    versionName = "0.3.0"
   }
   // Codemagic injects these values from its secured Android signing identity.
   // No key material or password is stored in this repository.
@@ -40,6 +40,7 @@ android {
   }
   buildTypes {
     getByName("release") {
+      isDebuggable = false
       isMinifyEnabled = false
       if (hasReleaseSigning) {
         signingConfig = signingConfigs.getByName("release")
