@@ -58,6 +58,7 @@ fun SupportResidentScreen(
     var switchingId by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
     var adminKey by remember { mutableStateOf("") }
+    var vendorPreview by remember { mutableStateOf(false) }
 
     fun checkAuthorization() {
         scope.launch {
@@ -118,6 +119,15 @@ fun SupportResidentScreen(
                     Text("Check authorization again")
                 }
             } else {
+                if(vendor.vendorId==35) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected=!vendorPreview,onClick={vendorPreview=false;error=""},label={Text("Residents")})
+                        FilterChip(selected=vendorPreview,onClick={vendorPreview=true;error="";adminKey=""},label={Text("Vendors")})
+                    }
+                }
+                if(vendorPreview && vendor.vendorId==35) {
+                    SupportVendorPreview(token)
+                } else {
                 if(vendor.vendorId==35) {
                     OutlinedTextField(adminKey,{adminKey=it},label={Text("Administrator key (optional)")},
                         visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
@@ -189,7 +199,62 @@ fun SupportResidentScreen(
                         }
                     }
                 }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun SupportVendorPreview(device: String) {
+    val scope=rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }
+    var vendors by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var selected by remember { mutableStateOf<JSONObject?>(null) }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val vendor=selected
+    if(vendor != null) {
+        Text("Vendor preview · Read only",color=ClubhouseCyan)
+        Text(vendor.optString("company_name"),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+        val image=vendor.optString("logo_url","").takeUnless{it=="null"}.orEmpty()
+        if(image.isNotBlank()) coil.compose.AsyncImage(model=image,contentDescription="Vendor image",modifier=Modifier.fillMaxWidth().height(180.dp),contentScale=androidx.compose.ui.layout.ContentScale.Fit)
+        Text("Account Info",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+        listOf("Account Type" to "Vendor","Vendor ID" to vendor.optString("id"),"Company" to vendor.optString("company_name"),"Contact Name" to vendor.optString("contact_name","Not set"),"Service" to vendor.optString("category").replace('_',' ')).forEach { (label,value) ->
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(label,color=ClubhouseCyan);Text(value.takeUnless{it=="null"} ?: "Not set") }
+        }
+        Text("Your Community Partnerships",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+        val communities=vendor.optJSONArray("communities") ?: JSONArray()
+        if(communities.length()==0) Text("No active community partnerships.")
+        for(i in 0 until communities.length()) {
+            val c=communities.getJSONObject(i)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                Text(c.optString("name"),color=ClubhouseCyan)
+                Text(listOf(c.optString("city"),c.optString("state")).filter{it.isNotBlank() && it!="null"}.joinToString(", "))
+            }
+        }
+        OutlinedButton(onClick={selected=null}) { Text("Return to vendor search") }
+    } else {
+        Text("Inspect vendor account information and partnerships without changing your login.")
+        OutlinedTextField(key,{key=it},label={Text("Administrator key")},singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(query,{query=it},label={Text("Company, contact name or vendor ID")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        Button(enabled=!busy && key.isNotBlank() && query.trim().length>=2,onClick={
+            scope.launch {
+                busy=true;error="";vendors=emptyList()
+                try {
+                    val rows=ClubhouseApi.searchSupportVendors(device,key,query.trim()).getJSONArray("vendors")
+                    vendors=(0 until rows.length()).map{rows.getJSONObject(it)}
+                    if(vendors.isEmpty()) error="No vendors matched that search."
+                } catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(e:Exception){error=e.message ?: "Unable to search vendors."}
+                finally{busy=false;key=""}
+            }
+        }) { Text("Search vendors") }
+        if(busy) CircularProgressIndicator()
+        if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
+        vendors.forEach { v ->
+            InfoCard(v.optString("company_name"),"Vendor ID: "+v.optString("id")+" · "+(v.optJSONArray("communities")?.length() ?: 0)+" partnerships","View vendor") { selected=v }
         }
     }
 }
