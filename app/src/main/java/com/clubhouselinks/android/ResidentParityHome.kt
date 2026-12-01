@@ -332,9 +332,8 @@ fun ResidentParityHome(
                         model=selectedLogo,
                         contentDescription="$vendor company logo",
                         modifier=Modifier.fillMaxWidth().height(200.dp)
-                            .clip(RoundedCornerShape(17.dp))
-                            .background(Color.White),
-                        contentScale=ContentScale.Fit,
+                            .clip(RoundedCornerShape(17.dp)),
+                        contentScale=ContentScale.Crop,
                         onError={logoFailed=true}
                     )
                 }else{
