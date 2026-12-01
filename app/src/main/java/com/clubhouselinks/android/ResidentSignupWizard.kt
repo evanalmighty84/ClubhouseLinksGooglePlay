@@ -71,8 +71,7 @@ private val signupActionGradient = Brush.horizontalGradient(
 fun ResidentSignupWizard(
     supportTestMode: Boolean,
     onResidentCreated: (AccountSession) -> Unit,
-    onCancel: () -> Unit,
-    onVendorLogin: (() -> Unit)? = null
+    onCancel: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var step by remember { mutableIntStateOf(0) }
@@ -265,10 +264,27 @@ fun ResidentSignupWizard(
                                 if (!result.optBoolean("success", false) ||
                                     !result.optBoolean("verified", false))
                                     throw IllegalStateException("Verification code was not accepted.")
-                                verifiedPhone = phone
                                 boardAccessToken = result.optString("board_access_token", "")
                                 reviewSignupToken = result.optString("review_signup_token", "")
+                                // Match iOS: resolve vendor first, only after successful phone verification.
+                                // Review and resident support signup must never switch into a vendor account.
+                                if (!supportTestMode && reviewSignupToken.isBlank()) {
+                                    val vendorResponse = ClubhouseApi.vendorLookup(phone)
+                                    if (vendorResponse != null) {
+                                        val vendor = vendorResponse.optJSONObject("vendor")
+                                        val vendorId = vendor?.optInt("id", 0) ?: 0
+                                        if (!vendorResponse.optBoolean("success", false) || vendorId <= 0)
+                                            throw IllegalStateException("The verified vendor account could not be loaded.")
+                                        onResidentCreated(AccountSession(
+                                            accountType = "vendor",
+                                            vendorId = vendorId,
+                                            displayName = vendor!!.optString("company_name")
+                                        ))
+                                        return@action
+                                    }
+                                }
                                 val existing = if (reviewSignupToken.isNotBlank()) null else ClubhouseApi.residentLookupAfterVerification(phone)
+                                verifiedPhone = phone
                                 val resident = existing?.optJSONObject("resident")
                                 if ((resident?.optInt("id", 0) ?: 0) > 0) {
                                     onResidentCreated(AccountSession(
@@ -324,11 +340,6 @@ fun ResidentSignupWizard(
                         else -> "Next"
                     }, fontWeight = FontWeight.Bold)
                 }
-            }
-        }
-        if (step == 0 && onVendorLogin != null) {
-            TextButton(onClick = onVendorLogin) {
-                Text("Already a service partner? Vendor access", color = ClubhouseCyan)
             }
         }
         Spacer(Modifier.height(100.dp))
