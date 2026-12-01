@@ -24,7 +24,7 @@ fun EventsScreen(session: AccountSession, navigate: (String)->Unit, readOnly: Bo
                 fontWeight=FontWeight.Bold)
             InfoCard("Neighborhood calendar",
                 "Sign in with a resident account to view your neighborhood's live events.",
-                "Sign in") { navigate("Account") }
+                "Create Account") { navigate("Account") }
         }
     }
 }
@@ -56,7 +56,7 @@ fun ServicesScreen(session: AccountSession, navigate: (String)->Unit, readOnly: 
     ContentColumn {
         Text("Local services",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
         Text("Find participating vendors and request help in your community.")
-        if(!session.isResident) InfoCard("Join your community","Verify your resident account to see neighborhood providers and submit service requests.","Sign in"){navigate("Account")}
+        if(!session.isResident) InfoCard("Join your community","Verify your resident account to see neighborhood providers and submit service requests.","Create Account"){navigate("Account")}
         else {
             OutlinedButton(onClick={ refresh() },enabled=!busy){ Text(if(busy)"Loading…" else "Refresh directory") }
             if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
@@ -121,7 +121,7 @@ fun RequestsScreen(session: AccountSession, navigate: (String)->Unit, readOnly: 
                 InfoCard("Need a contractor?","Browse your neighborhood vendor directory and describe your project.","Browse vendors"){navigate("Services")}
                 }
                 ResidentRequestHistory(session)
-            } else InfoCard("Sign in","Please verify your account to send service requests.","Sign in"){navigate("Account")}
+            } else InfoCard("Create Account","Please verify your account to send service requests.","Create Account"){navigate("Account")}
         }
     }
 }
