@@ -111,9 +111,9 @@ object ClubhouseApi {
 
     // iOS SupportResidentAPI equivalents. Backend checks can_support_residents and
     // the exact device token in hoa_vendor_devices before returning resident data.
-    suspend fun searchSupportVendors(token: String, key: String, search: String): JSONObject =
+    suspend fun searchSupportVendors(token: String, search: String): JSONObject =
         post("vendors/35/support-vendors/search",
-            JSONObject().put("device_token",token).put("admin_key",key).put("search",search))
+            JSONObject().put("device_token",token).put("search",search))
 
     suspend fun searchSupportResidents(vendorId: Int, token: String, search: String): JSONObject =
         post("vendors/$vendorId/support-residents/search",
