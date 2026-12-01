@@ -15,7 +15,7 @@ android {
     applicationId = "com.clubhouselinks.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 4
+    versionCode = 5
     versionName = "0.3.0"
   }
   // Codemagic injects these values from its secured Android signing identity.
