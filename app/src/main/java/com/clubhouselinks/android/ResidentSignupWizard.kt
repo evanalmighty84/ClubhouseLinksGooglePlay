@@ -249,7 +249,8 @@ fun ResidentSignupWizard(
                                 if (id <= 0) throw IllegalStateException("Signup did not return a resident ID.")
                                 onResidentCreated(AccountSession(accountType = "resident", residentId = id,
                                     displayName = "${first.trim()} ${last.trim()}",
-                                    neighborhoodName = resident?.optString("neighborhood_name", "")?.takeUnless { it == "null" }.orEmpty()))
+                                    neighborhoodName = resident?.optString("neighborhood_name", "")?.takeUnless { it == "null" }.orEmpty(),
+                                    residentEventToken = result.optString("event_access_token", "").takeUnless { it == "null" }.orEmpty()))
                             } else { step++; message = "" }
                             3 -> action {
                                 if (verifiedPhone == phone) step = 5
