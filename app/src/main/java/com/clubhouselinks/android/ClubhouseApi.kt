@@ -16,6 +16,7 @@ object ClubhouseApi {
     private const val root = "https://crm-function-app-5d4de511071d.herokuapp.com/server/resident_function/api"
 
     suspend fun demoEvents() = get("residents/demo-events")
+    suspend fun vendorPublicEvents(vendorId: Int) = get("residents/vendor-public-events/$vendorId")
 
     suspend fun sendVerification(phone: String) = post("residents/send-verification", JSONObject().put("phone", phone))
     suspend fun checkVerification(phone: String, code: String) =
