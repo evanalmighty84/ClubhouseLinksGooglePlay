@@ -18,6 +18,8 @@ private fun JSONObject.displayName(): String =
 fun EventsScreen(session: AccountSession, navigate: (String)->Unit, readOnly: Boolean = false) {
     if(session.isResident) {
         ResidentParityEvents(session, readOnly=readOnly)
+    } else if(session.isVendor) {
+        GuestDemoEvents(navigate, session.vendorId)
     } else {
         GuestDemoEvents(navigate)
 
@@ -123,21 +125,27 @@ fun RequestsScreen(session: AccountSession, navigate: (String)->Unit, readOnly: 
 
 
 @Composable
-private fun GuestDemoEvents(navigate: (String) -> Unit) {
-    var events by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+private fun GuestDemoEvents(navigate: (String) -> Unit, vendorId: Int = 0) {
+    var showingSamples by remember(vendorId) { mutableStateOf(false) }
+    var events by remember(vendorId) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var retry by remember { mutableStateOf(0) }
-    LaunchedEffect(retry) {
+    LaunchedEffect(retry, vendorId) {
         loading = true
         error = ""
         try {
-            val rows = ClubhouseApi.demoEvents().getJSONArray("events")
+            showingSamples = false
+            var rows = (if(vendorId > 0) ClubhouseApi.vendorPublicEvents(vendorId) else ClubhouseApi.demoEvents()).getJSONArray("events")
+            if(vendorId > 0 && rows.length() == 0) {
+                showingSamples = true
+                rows = ClubhouseApi.demoEvents().getJSONArray("events")
+            }
             events = (0 until rows.length()).map { rows.getJSONObject(it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = "Unable to load sample events."
+            error = if(vendorId > 0) "Unable to load community events." else "Unable to load sample events."
         } finally {
             loading = false
         }
@@ -145,9 +153,9 @@ private fun GuestDemoEvents(navigate: (String) -> Unit) {
     ContentColumn {
         Text("Community Events", style=MaterialTheme.typography.headlineLarge,
             fontWeight=FontWeight.Bold)
-        Text("Explore sample neighborhood events", color=ClubhouseCyan,
+        Text(if(vendorId > 0 && !showingSamples) "Your community partnerships" else "Explore sample neighborhood events", color=ClubhouseCyan,
             style=MaterialTheme.typography.titleMedium)
-        Text("See what your community could look like. Create an account to view your own neighborhood's events, create gatherings and RSVP.")
+        Text(if(vendorId > 0) { if(showingSamples) "Explore examples of neighborhood gatherings." else "Upcoming official events from the communities you serve." } else "See what your community could look like. Create an account to view your own neighborhood's events, create gatherings and RSVP.")
         if (loading) CircularProgressIndicator()
         else if (error.isNotBlank()) {
             Text(error)
@@ -172,11 +180,11 @@ private fun GuestDemoEvents(navigate: (String) -> Unit) {
                     val address=event.optString("address","").takeUnless { it=="null" }.orEmpty()
                     if(address.isNotBlank()) Text(address)
                     Text(event.optString("description"))
-                    Text("Sample community event",color=ClubhouseCyan)
+                    Text(if(vendorId > 0 && !showingSamples) event.optString("neighborhood_name","Official community event") else "Sample community event",color=ClubhouseCyan)
                     if(!event.isNull("maximum_attendees")) Text("Capacity: "+event.optInt("maximum_attendees"))
                 }
             }
         }
-        InfoCard("Join your neighborhood", "Create an account to participate in your own community.", "Create Account") { navigate("Account") }
+        if(vendorId == 0) InfoCard("Join your neighborhood", "Create an account to participate in your own community.", "Create Account") { navigate("Account") }
     }
 }
