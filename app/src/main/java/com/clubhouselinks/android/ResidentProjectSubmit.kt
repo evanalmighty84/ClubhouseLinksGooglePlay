@@ -98,7 +98,7 @@ fun ResidentProjectSubmit(session:AccountSession,navigate:(String)->Unit,readOnl
                 color=ClubhouseCyan)
             OutlinedButton(onClick={navigate("Home")}){Text("Back to resident home")}
         }else if(!session.isResident){
-            OutlinedButton(onClick={navigate("Account")}){Text("Sign in to submit")}
+            OutlinedButton(onClick={navigate("Account")}){Text("Create Account to submit")}
         }else{
             Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF29183F)),
                 shape=RoundedCornerShape(22.dp)){
