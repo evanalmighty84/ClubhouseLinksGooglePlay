@@ -113,8 +113,8 @@ private fun ClubhouseNavigation(
                         if (BuildConfig.DEBUG) {
                             TextButton(onClick = { onPage("QA Preview") }) { Text("Preview") }
                         }
-                        TextButton(onClick = { onPage("Account") }) {
-                            Text(if(session.isResident || session.isVendor) "Account" else "Sign in")
+                        if (session.isResident || session.isVendor) {
+                            TextButton(onClick = { onPage("Account") }) { Text("Account") }
                         }
                     }
                 }
@@ -263,7 +263,7 @@ fun HomeScreen(session: AccountSession, navigate: (String) -> Unit) {
         Text("Your neighborhood, connected.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text("Find local businesses, request service, and join community activities.")
         if (!session.isVendor && !session.isResident) {
-            InfoCard("Get started", "Verify your phone and join your HOA community. Existing vendors can access their service requests.", "Sign in or join") { navigate("Account") }
+            InfoCard("Get started", "Verify your phone and join your HOA community. Existing vendors can access their service requests.", "Create Account") { navigate("Account") }
         } else {
             InfoCard("Hello, ${session.displayName.ifBlank { "neighbor" }}", if(session.isVendor) "Vendor dashboard" else session.neighborhoodName.ifBlank { "Resident account" })
         }
