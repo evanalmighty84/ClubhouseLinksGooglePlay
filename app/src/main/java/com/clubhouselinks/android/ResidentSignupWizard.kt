@@ -284,7 +284,7 @@ fun ResidentSignupWizard(
                                 } else if (existing == null) {
                                     step = 5
                                 } else {
-                                    message = "The verified account could not be loaded. Try signing in again."
+                                    message = "The verified account could not be loaded. Try verifying your phone again."
                                 }
                             }
                             6 -> action {
@@ -328,7 +328,7 @@ fun ResidentSignupWizard(
         }
         if (step == 0 && onVendorLogin != null) {
             TextButton(onClick = onVendorLogin) {
-                Text("Already a service partner? Vendor sign in", color = ClubhouseCyan)
+                Text("Already a service partner? Vendor access", color = ClubhouseCyan)
             }
         }
         Spacer(Modifier.height(100.dp))
