@@ -19,13 +19,8 @@ fun EventsScreen(session: AccountSession, navigate: (String)->Unit, readOnly: Bo
     if(session.isResident) {
         ResidentParityEvents(session, readOnly=readOnly)
     } else {
-        ContentColumn {
-            Text("Community Events", style=MaterialTheme.typography.headlineLarge,
-                fontWeight=FontWeight.Bold)
-            InfoCard("Neighborhood calendar",
-                "Sign in with a resident account to view your neighborhood's live events.",
-                "Create Account") { navigate("Account") }
-        }
+        GuestDemoEvents(navigate)
+
     }
 }
 
@@ -123,5 +118,65 @@ fun RequestsScreen(session: AccountSession, navigate: (String)->Unit, readOnly: 
                 ResidentRequestHistory(session)
             } else InfoCard("Create Account","Please verify your account to send service requests.","Create Account"){navigate("Account")}
         }
+    }
+}
+
+
+@Composable
+private fun GuestDemoEvents(navigate: (String) -> Unit) {
+    var events by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var error by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var retry by remember { mutableStateOf(0) }
+    LaunchedEffect(retry) {
+        loading = true
+        error = ""
+        try {
+            val rows = ClubhouseApi.demoEvents().getJSONArray("events")
+            events = (0 until rows.length()).map { rows.getJSONObject(it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = "Unable to load sample events."
+        } finally {
+            loading = false
+        }
+    }
+    ContentColumn {
+        Text("Community Events", style=MaterialTheme.typography.headlineLarge,
+            fontWeight=FontWeight.Bold)
+        Text("Explore sample neighborhood events", color=ClubhouseCyan,
+            style=MaterialTheme.typography.titleMedium)
+        Text("See what your community could look like. Create an account to view your own neighborhood's events, create gatherings and RSVP.")
+        if (loading) CircularProgressIndicator()
+        else if (error.isNotBlank()) {
+            Text(error)
+            OutlinedButton(onClick={retry++}) { Text("Retry") }
+        } else if (events.isEmpty()) Text("No upcoming sample events.")
+        events.forEach { event ->
+            Card(modifier=Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    val image = event.optString("image_url", "").takeUnless { it == "null" }.orEmpty()
+                    if(image.isNotBlank()) {
+                        coil.compose.AsyncImage(model=image, contentDescription=event.optString("title"),
+                            modifier=Modifier.fillMaxWidth().height(200.dp),
+                            contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+                    }
+                    Text(event.optString("title"), style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
+                    val date = runCatching {
+                        java.time.OffsetDateTime.parse(event.getString("starts_at"))
+                            .atZoneSameInstant(java.time.ZoneId.of("America/Chicago"))
+                            .format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a"))
+                    }.getOrDefault("")
+                    if(date.isNotBlank()) Text(date,color=ClubhouseCyan)
+                    val address=event.optString("address","").takeUnless { it=="null" }.orEmpty()
+                    if(address.isNotBlank()) Text(address)
+                    Text(event.optString("description"))
+                    Text("Sample community event",color=ClubhouseCyan)
+                    if(!event.isNull("maximum_attendees")) Text("Capacity: "+event.optInt("maximum_attendees"))
+                }
+            }
+        }
+        InfoCard("Join your neighborhood", "Create an account to participate in your own community.", "Create Account") { navigate("Account") }
     }
 }
