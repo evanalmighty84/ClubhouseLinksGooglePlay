@@ -201,13 +201,13 @@ workflows:
         script: |
           set -eu
           # Create the two secret variables in Codemagic beforehand. Never print them.
-          : "${PREVIEW_KEYSTORE_PASSWORD:?Missing secret PREVIEW_KEYSTORE_PASSWORD}"
-          : "${PREVIEW_KEY_ARCHIVE_PASSWORD:?Missing secret PREVIEW_KEY_ARCHIVE_PASSWORD}"
-          if [ "${#PREVIEW_KEYSTORE_PASSWORD}" -lt 16 ] || [ "${#PREVIEW_KEY_ARCHIVE_PASSWORD}" -lt 16 ]; then
+          : "${UPLOAD_KEYSTORE_PASSWORD:?Missing secret UPLOAD_KEYSTORE_PASSWORD}"
+          : "${UPLOAD_KEY_ARCHIVE_PASSWORD:?Missing secret UPLOAD_KEY_ARCHIVE_PASSWORD}"
+          if [ "${#UPLOAD_KEYSTORE_PASSWORD}" -lt 16 ] || [ "${#UPLOAD_KEY_ARCHIVE_PASSWORD}" -lt 16 ]; then
             echo "Both secret passwords must have at least 16 characters."
             exit 1
           fi
-          if [ "$PREVIEW_KEYSTORE_PASSWORD" = "$PREVIEW_KEY_ARCHIVE_PASSWORD" ]; then
+          if [ "$UPLOAD_KEYSTORE_PASSWORD" = "$UPLOAD_KEY_ARCHIVE_PASSWORD" ]; then
             echo "Use different keystore and archive passwords."
             exit 1
           fi
@@ -222,14 +222,14 @@ workflows:
             -storetype PKCS12 -keyalg RSA -keysize 4096 \
             -validity 10000 -alias clubhousepreview \
             -dname "CN=Clubhouse Links Preview, O=Clubhouse Links Corp, C=US" \
-            -storepass "$PREVIEW_KEYSTORE_PASSWORD" \
-            -keypass "$PREVIEW_KEYSTORE_PASSWORD" >/dev/null 2>&1
+            -storepass "$UPLOAD_KEYSTORE_PASSWORD" \
+            -keypass "$UPLOAD_KEYSTORE_PASSWORD" >/dev/null 2>&1
           # The ONLY exported artifact is encrypted with a DIFFERENT secret.
           # The .jks plaintext is never copied to the artifacts directory.
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
             -in "$WORK_DIR/ClubhouseLinksPreview.jks" \
             -out "$OUT/ClubhouseLinksPreview.jks.enc" \
-            -pass env:PREVIEW_KEY_ARCHIVE_PASSWORD
+            -pass env:UPLOAD_KEY_ARCHIVE_PASSWORD
           echo "Created encrypted signing key artifact (ClubhouseLinksPreview.jks.enc)."
           echo "Download it and store BOTH passwords in your password manager."
           echo "The artifact cannot be used without your separate archive password."
