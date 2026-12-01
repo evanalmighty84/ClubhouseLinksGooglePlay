@@ -106,7 +106,7 @@ fun ResidentParityEvents(session:AccountSession,readOnly:Boolean=false){
     var error by remember(session.residentId){mutableStateOf("")}
     var boardView by remember(session.residentId){mutableStateOf(true)}
     var showCreate by remember(session.residentId,readOnly){mutableStateOf(false)}
-    var eventToken by remember(session.residentId,readOnly,session.supportEventToken){mutableStateOf(if(readOnly)"" else session.supportEventToken)}
+    var eventToken by remember(session.residentId,readOnly,session.supportEventToken,session.residentEventToken){mutableStateOf(if(readOnly)"" else session.supportEventToken.ifBlank { session.residentEventToken })}
     var showVerification by remember(session.residentId,readOnly){mutableStateOf(false)}
     var showRoster by remember(session.residentId){mutableStateOf(false)}
     var month by remember{mutableStateOf(YearMonth.now())}
