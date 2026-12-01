@@ -126,7 +126,7 @@ fun SupportResidentScreen(
                     }
                 }
                 if(vendorPreview && vendor.vendorId==35) {
-                    SupportVendorPreview(token)
+                    SupportVendorPreview(token, onClose)
                 } else {
                 if(vendor.vendorId==35) {
                     OutlinedTextField(adminKey,{adminKey=it},label={Text("Administrator key (optional)")},
@@ -206,20 +206,51 @@ fun SupportResidentScreen(
 }
 
 @Composable
-private fun SupportVendorPreview(device: String) {
+private fun SupportVendorPreview(device: String, onClose: () -> Unit) {
     val scope=rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
-    var key by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf("Home") }
     var vendors by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selected by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val vendor=selected
     if(vendor != null) {
-        Text("Vendor preview · Read only",color=ClubhouseCyan)
+        Text("SUPPORT MODE · Read only",color=ClubhouseCyan)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick={selected=null;tab="Home"}) { Text("Switch Vendor") }
+            OutlinedButton(onClick=onClose) { Text("Return to Aspen") }
+        }
+        listOf(listOf("Home","Events","Account"),listOf("Jobs Submitted","Service Requests")).forEach { group ->
+            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                group.forEach { item -> FilterChip(selected=tab==item,onClick={tab=item},label={Text(item)}) }
+            }
+        }
         Text(vendor.optString("company_name"),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
         val image=vendor.optString("logo_url","").takeUnless{it=="null"}.orEmpty()
         if(image.isNotBlank()) coil.compose.AsyncImage(model=image,contentDescription="Vendor image",modifier=Modifier.fillMaxWidth().height(180.dp),contentScale=androidx.compose.ui.layout.ContentScale.Fit)
+        when(tab) {
+            "Home" -> {
+                Text(vendor.optString("description",""))
+                Text("New service requests: "+vendor.optInt("new_request_count"))
+                Text("Completed projects: "+vendor.optInt("project_count"))
+            }
+            "Events" -> {
+                Text("Community Events",style=MaterialTheme.typography.titleLarge)
+                val communities=vendor.optJSONArray("communities") ?: JSONArray()
+                for(i in 0 until communities.length()) Text(communities.getJSONObject(i).optString("name"))
+                Text("Live event details are not available in this support preview.")
+            }
+            "Jobs Submitted" -> {
+                Text("Approved completed projects: "+vendor.optInt("project_count"))
+                Text("Customer details and editing are disabled in this preview.")
+            }
+            "Service Requests" -> {
+                Text("Total requests: "+vendor.optInt("request_count"))
+                Text("New requests: "+vendor.optInt("new_request_count"))
+                Text("Customer details and request actions are disabled in this preview.")
+            }
+            else -> {
         Text("Account Info",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
         listOf("Account Type" to "Vendor","Vendor ID" to vendor.optString("id"),"Company" to vendor.optString("company_name"),"Contact Name" to vendor.optString("contact_name","Not set"),"Service" to vendor.optString("category").replace('_',' ')).forEach { (label,value) ->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(label,color=ClubhouseCyan);Text(value.takeUnless{it=="null"} ?: "Not set") }
@@ -234,27 +265,27 @@ private fun SupportVendorPreview(device: String) {
                 Text(listOf(c.optString("city"),c.optString("state")).filter{it.isNotBlank() && it!="null"}.joinToString(", "))
             }
         }
-        OutlinedButton(onClick={selected=null}) { Text("Return to vendor search") }
+            }
+        }
     } else {
         Text("Inspect vendor account information and partnerships without changing your login.")
-        OutlinedTextField(key,{key=it},label={Text("Administrator key")},singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(query,{query=it},label={Text("Company, contact name or vendor ID")},singleLine=true,modifier=Modifier.fillMaxWidth())
-        Button(enabled=!busy && key.isNotBlank() && query.trim().length>=2,onClick={
+        OutlinedTextField(query,{query=it},label={Text("Company, contact name, phone or ID")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        Button(enabled=!busy && query.trim().length>=2,onClick={
             scope.launch {
                 busy=true;error="";vendors=emptyList()
                 try {
-                    val rows=ClubhouseApi.searchSupportVendors(device,key,query.trim()).getJSONArray("vendors")
+                    val rows=ClubhouseApi.searchSupportVendors(device,query.trim()).getJSONArray("vendors")
                     vendors=(0 until rows.length()).map{rows.getJSONObject(it)}
                     if(vendors.isEmpty()) error="No vendors matched that search."
                 } catch(e:kotlinx.coroutines.CancellationException){throw e}
                 catch(e:Exception){error=e.message ?: "Unable to search vendors."}
-                finally{busy=false;key=""}
+                finally{busy=false}
             }
         }) { Text("Search vendors") }
         if(busy) CircularProgressIndicator()
         if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
         vendors.forEach { v ->
-            InfoCard(v.optString("company_name"),"Vendor ID: "+v.optString("id")+" · "+(v.optJSONArray("communities")?.length() ?: 0)+" partnerships","View vendor") { selected=v }
+            InfoCard(v.optString("company_name"),"Vendor ID: "+v.optString("id")+" · "+(v.optJSONArray("communities")?.length() ?: 0)+" partnerships","View vendor") { tab="Home";selected=v }
         }
     }
 }
