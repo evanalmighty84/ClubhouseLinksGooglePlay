@@ -186,3 +186,111 @@ workflows:
     artifacts:
       - app/build/outputs/bundle/release/*.aab
       - app/build/outputs/apk/release/*.apk
+
+  clubhouse-links-generate-preview-key:
+    name: Generate Team Preview Keystore (One Time)
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    environment:
+      xcode: 26.5
+      java: 17
+      groups:
+        - "Clubhouse Preview"
+    scripts:
+      - name: Generate keystore and export ONLY an encrypted backup
+        script: |
+          set -eu
+          # Create the two secret variables in Codemagic beforehand. Never print them.
+          : "${PREVIEW_KEYSTORE_PASSWORD:?Missing secret PREVIEW_KEYSTORE_PASSWORD}"
+          : "${PREVIEW_KEY_ARCHIVE_PASSWORD:?Missing secret PREVIEW_KEY_ARCHIVE_PASSWORD}"
+          if [ "${#PREVIEW_KEYSTORE_PASSWORD}" -lt 16 ] || [ "${#PREVIEW_KEY_ARCHIVE_PASSWORD}" -lt 16 ]; then
+            echo "Both secret passwords must have at least 16 characters."
+            exit 1
+          fi
+          if [ "$PREVIEW_KEYSTORE_PASSWORD" = "$PREVIEW_KEY_ARCHIVE_PASSWORD" ]; then
+            echo "Use different keystore and archive passwords."
+            exit 1
+          fi
+          umask 077
+          WORK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$WORK_DIR"' EXIT
+          OUT="$CM_BUILD_DIR/preview-signing-export"
+          mkdir -p "$OUT"
+          # This password will later be entered in Codemagic's Android keystore UI.
+          keytool -genkeypair -noprompt \
+            -keystore "$WORK_DIR/ClubhouseLinksPreview.jks" \
+            -storetype PKCS12 -keyalg RSA -keysize 4096 \
+            -validity 10000 -alias clubhousepreview \
+            -dname "CN=Clubhouse Links Preview, O=Clubhouse Links Corp, C=US" \
+            -storepass "$PREVIEW_KEYSTORE_PASSWORD" \
+            -keypass "$PREVIEW_KEYSTORE_PASSWORD" >/dev/null 2>&1
+          # The ONLY exported artifact is encrypted with a DIFFERENT secret.
+          # The .jks plaintext is never copied to the artifacts directory.
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+            -in "$WORK_DIR/ClubhouseLinksPreview.jks" \
+            -out "$OUT/ClubhouseLinksPreview.jks.enc" \
+            -pass env:PREVIEW_KEY_ARCHIVE_PASSWORD
+          echo "Created encrypted signing key artifact (ClubhouseLinksPreview.jks.enc)."
+          echo "Download it and store BOTH passwords in your password manager."
+          echo "The artifact cannot be used without your separate archive password."
+    artifacts:
+      - preview-signing-export/ClubhouseLinksPreview.jks.enc
+
+  clubhouse-links-production-preview:
+    name: Production Preview APK
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: 26.5
+      java: 17
+      android_signing:
+        - clubhouse_preview
+    scripts:
+      - name: Generate Gradle wrapper if absent
+        script: |
+          if [ ! -f gradlew ]; then
+            if ! command -v gradle >/dev/null 2>&1; then brew install gradle; fi
+            gradle wrapper --gradle-version 8.11.1
+          fi
+          chmod +x gradlew
+      - name: Check signing identity is available
+        script: |
+          set -eu
+          : "${CM_KEYSTORE_PATH:?Missing secure Android keystore from Codemagic}"
+          : "${CM_KEYSTORE_PASSWORD:?Missing keystore password}"
+          : "${CM_KEY_ALIAS:?Missing key alias}"
+          : "${CM_KEY_PASSWORD:?Missing key password}"
+          test -f "$CM_KEYSTORE_PATH"
+          echo "Release signing identity is available; credentials remain hidden."
+      - name: Install and configure Android API 36 SDK
+        script: |
+          set -eu
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/share/android-sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="/usr/local/share/android-sdk/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "Android sdkmanager was not found in the configured SDK or Codemagic's documented SDK path."
+            exit 1
+          fi
+          if [ ! -d "$SDK_ROOT/platforms/android-36" ]; then
+            echo "Installing Android SDK platform 36..."
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36"
+          fi
+          test -f "$SDK_ROOT/platforms/android-36/android.jar" || {
+            echo "Android SDK platform 36 is not installed at $SDK_ROOT."
+            exit 1
+          }
+          printf 'sdk.dir=%s\n' "$SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+          echo "Android SDK platform 36 is installed and configured."
+      - name: Build release APK for Team App Preview only
+        script: |
+          set -eu
+          ./gradlew --no-daemon clean assembleRelease
+          test -s app/build/outputs/apk/release/app-release.apk
+          mkdir -p preview-artifacts
+          cp app/build/outputs/apk/release/app-release.apk preview-artifacts/clubhouse-preview-NOT-FOR-GOOGLE-PLAY.apk
+          echo "Team preview only. Do not upload this APK to Google Play."
+    artifacts:
+      - preview-artifacts/*.apk
